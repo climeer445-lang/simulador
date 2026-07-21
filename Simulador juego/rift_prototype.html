@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>RIFT PROTOCOL — Vectra Dynamics Testing Division</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#050608; font-family:'Consolas','Courier New',monospace; }
+  canvas { display:block; }
+
+  #blocker {
+    position:absolute; inset:0; z-index:50;
+    background:radial-gradient(ellipse at center, #10151a 0%, #030405 100%);
+    display:flex; align-items:center; justify-content:center;
+  }
+  #instructions {
+    max-width:640px; padding:40px 50px; text-align:center;
+    border:1px solid #2a3a40; background:rgba(8,12,14,0.85);
+    box-shadow:0 0 40px rgba(255,140,20,0.08), inset 0 0 60px rgba(0,0,0,0.6);
+  }
+  #instructions h1 {
+    color:#e8eef0; font-size:28px; letter-spacing:6px; font-weight:400;
+    margin-bottom:6px;
+  }
+  #instructions h1 span { color:#ff8c1a; }
+  #instructions .sub { color:#5a7a82; letter-spacing:3px; font-size:11px; margin-bottom:26px; }
+  #instructions p { color:#9db3b8; font-size:13px; line-height:2; margin:3px 0; }
+  #instructions kbd {
+    display:inline-block; min-width:20px; padding:2px 7px; margin:0 2px;
+    background:#1a2226; border:1px solid #3a4a50; color:#ff8c1a; border-radius:3px; font-size:12px;
+  }
+  #startBtn {
+    margin-top:26px; padding:12px 40px; background:transparent; color:#ff8c1a;
+    border:1px solid #ff8c1a; font-family:inherit; letter-spacing:3px; font-size:13px;
+    cursor:pointer; transition:all .15s;
+  }
+  #startBtn:hover { background:#ff8c1a; color:#0a0d0e; }
+
+  #hud { position:absolute; inset:0; z-index:20; pointer-events:none; display:none; }
+  #crosshair {
+    position:absolute; top:50%; left:50%; width:14px; height:14px; margin:-7px;
+    border:1px solid rgba(220,235,240,0.85); border-radius:50%;
+  }
+  #crosshair::after {
+    content:''; position:absolute; top:50%; left:50%; width:3px; height:3px; margin:-1.5px;
+    background:rgba(220,235,240,0.9); border-radius:50%;
+  }
+  #topLeft { position:absolute; top:18px; left:22px; color:#7a9298; font-size:11px; letter-spacing:2px; }
+  #topLeft .chamber { color:#e8eef0; font-size:16px; letter-spacing:3px; display:block; margin-bottom:4px; }
+  #topLeft .chamber b { color:#ff8c1a; }
+
+  #ammo { position:absolute; bottom:26px; left:50%; transform:translateX(-50%); display:flex; gap:14px; }
+  .ammoDot { width:16px; height:16px; border-radius:50%; border:1px solid #445; opacity:.35; }
+  .ammoDot.blue { background:#2196ff; box-shadow:0 0 10px #2196ff; }
+  .ammoDot.orange { background:#ff7a1a; box-shadow:0 0 10px #ff7a1a; }
+  .ammoDot.active { opacity:1; }
+
+  #holdIndicator { position:absolute; bottom:60px; left:50%; transform:translateX(-50%); color:#ffd08a; font-size:11px; letter-spacing:2px; opacity:0; transition:opacity .2s; }
+
+  #echoBox {
+    position:absolute; top:60px; right:26px; width:340px; max-width:38vw;
+    padding:14px 16px; background:rgba(8,14,16,0.72); border-left:2px solid #ff8c1a;
+    color:#cfe3e6; font-size:12.5px; line-height:1.6; letter-spacing:.3px; opacity:0; transition:opacity .3s;
+  }
+  #echoBox .tag { color:#ff8c1a; letter-spacing:3px; font-size:10px; display:block; margin-bottom:6px; }
+
+  #centerMsg {
+    position:absolute; top:40%; left:50%; transform:translate(-50%,-50%); text-align:center;
+    color:#ff5a3a; font-size:22px; letter-spacing:6px; opacity:0; transition:opacity .3s;
+  }
+
+  #winScreen {
+    position:absolute; inset:0; z-index:60; display:none; align-items:center; justify-content:center; flex-direction:column;
+    background:rgba(3,4,5,0.94);
+  }
+  #winScreen h1 { color:#ff8c1a; font-size:34px; letter-spacing:8px; margin-bottom:18px; }
+  #winScreen p { color:#9db3b8; font-size:14px; letter-spacing:1px; max-width:560px; text-align:center; line-height:1.9; }
+  #winScreen .stat { color:#e8eef0; margin-top:22px; font-size:13px; letter-spacing:2px; }
+</style>
+</head>
+<body>
+
+<div id="blocker">
+  <div id="instructions">
+    <h1>RIFT <span>PROTOCOL</span></h1>
+    <div class="sub">VECTRA DYNAMICS &mdash; DIVISIÓN DE PRUEBAS DE DESPLAZAMIENTO</div>
+    <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> moverse &nbsp; <kbd>ESPACIO</kbd> saltar &nbsp; <kbd>RATÓN</kbd> mirar</p>
+    <p><kbd>CLIC IZQ</kbd> disparar rift <span style="color:#2196ff">azul</span> &nbsp; <kbd>CLIC DER</kbd> disparar rift <span style="color:#ff7a1a">naranja</span></p>
+    <p><kbd>E</kbd> agarrar / soltar objeto &nbsp; <kbd>R</kbd> recolocar si te atascas &nbsp; <kbd>ESC</kbd> liberar cursor</p>
+    <button id="startBtn">INICIAR PROTOCOLO</button>
+  </div>
+</div>
+
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="topLeft"><span class="chamber" id="chamberLabel">CÁMARA <b>00</b> — ORIENTACIÓN</span><span id="hintLabel">Sigue el pasillo.</span></div>
+  <div id="ammo">
+    <div class="ammoDot blue active"></div>
+    <div class="ammoDot orange active"></div>
+  </div>
+  <div id="holdIndicator">CARGANDO OBJETO — E PARA SOLTAR</div>
+  <div id="echoBox"><span class="tag">ECHO // NÚCLEO DE SUPERVISIÓN</span><span id="echoText"></span></div>
+  <div id="centerMsg"></div>
+</div>
+
+<div id="winScreen">
+  <h1>PROTOCOLO COMPLETO</h1>
+  <p id="winText"></p>
+  <div class="stat" id="winStat"></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ============================================================
+   RIFT PROTOCOL — prototipo 3D estilo Portal
+   Motor propio ligero sobre three.js: FPS controller, colisiones
+   AABB simplificadas, cañón de portales con teletransporte real
+   (posición + velocidad) y vista "a través" del portal mediante
+   render-to-texture con una cámara virtual.
+   ============================================================ */
+
+// ---------- Núcleo three.js ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05070a);
+scene.fog = new THREE.Fog(0x05070a, 18, 55);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.05, 200);
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ambient facility lighting
+scene.add(new THREE.AmbientLight(0x9fb8c0, 0.55));
+const hemi = new THREE.HemisphereLight(0xbcd8ff, 0x14181a, 0.5);
+scene.add(hemi);
+
+// ---------- Materiales estilo laboratorio ----------
+const matPanel = new THREE.MeshStandardMaterial({ color:0xdfe6e8, roughness:0.55, metalness:0.15 });
+const matPanelDark = new THREE.MeshStandardMaterial({ color:0x2a3236, roughness:0.6, metalness:0.3 });
+const matTrim = new THREE.MeshStandardMaterial({ color:0x11151a, roughness:0.4, metalness:0.6 });
+const matFloor = new THREE.MeshStandardMaterial({ color:0xc9d2d4, roughness:0.7, metalness:0.1 });
+const matAccentOrange = new THREE.MeshStandardMaterial({ color:0xff7a1a, emissive:0xff5500, emissiveIntensity:0.6, roughness:0.4 });
+const matAccentBlue = new THREE.MeshStandardMaterial({ color:0x2196ff, emissive:0x0d5fbf, emissiveIntensity:0.6, roughness:0.4 });
+const matGlass = new THREE.MeshStandardMaterial({ color:0x88bcd0, roughness:0.1, metalness:0.1, transparent:true, opacity:0.25 });
+const matCube = new THREE.MeshStandardMaterial({ color:0xffb347, roughness:0.4, metalness:0.6, emissive:0x3a2100, emissiveIntensity:0.3 });
+const matHazard = new THREE.MeshStandardMaterial({ color:0xff2020, emissive:0xff0000, emissiveIntensity:1.2 });
+const matButtonOff = new THREE.MeshStandardMaterial({ color:0x882222, emissive:0x440000, emissiveIntensity:0.5 });
+const matButtonOn = new THREE.MeshStandardMaterial({ color:0x33ff66, emissive:0x116622, emissiveIntensity:0.8 });
+
+function panelTexturePattern(group, w, h, d) {
+  // subtle grid lines via edges helper for that panelled aperture look
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w,h,d)), new THREE.LineBasicMaterial({color:0x0a0d0e, transparent:true, opacity:0.5}));
+  group.add(edges);
+}
+
+// ---------- Utilidades geométricas ----------
+function box(w,h,d, mat, x,y,z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  m.position.set(x,y,z);
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+
+// colliders: lista de THREE.Box3 en espacio mundial (paredes/objetos sólidos, altura completa)
+let colliders = [];
+// pits: huecos en el suelo -> {minX,maxX,minZ,maxZ, y} si el jugador está encima y no hay suelo, cae
+let pits = [];
+// superficies donde se pueden colocar rifts (paredes/piso/techo marcados)
+let portalSurfaces = [];
+
+function addWall(w,h,d,x,y,z, mat=matPanel, portalable=true) {
+  const m = box(w,h,d, mat, x,y,z);
+  scene.add(m);
+  panelTexturePattern(m,w,h,d);
+  colliders.push(new THREE.Box3().setFromObject(m));
+  if (portalable) { m.userData.portalable = true; portalSurfaces.push(m); }
+  return m;
+}
+function addFloor(w,d,x,y,z, mat=matFloor, portalable=true) {
+  const m = box(w,0.3,d, mat, x,y,z);
+  scene.add(m);
+  if (portalable) { m.userData.portalable = true; portalSurfaces.push(m); }
+  // el suelo no bloquea horizontalmente, solo se usa como referencia visual; la colisión vertical es y=cte por chamber
+  return m;
+}
+
+// ---------- Jugador ----------
+const player = {
+  pos: new THREE.Vector3(0,1.7,0),
+  vel: new THREE.Vector3(0,0,0),
+  yaw: 0, pitch: 0,
+  radius: 0.42,
+  height: 1.7,
+  onGround: false,
+  floorY: 0
+};
+let currentChamberFloorY = () => 0;
+
+// ---------- Input ----------
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.code] = true; if (e.code==='KeyE') tryToggleCarry(); if(e.code==='KeyR') respawnToChamberStart(); });
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+let pointerLocked = false;
+const blocker = document.getElementById('blocker');
+const hud = document.getElementById('hud');
+document.getElementById('startBtn').addEventListener('click', () => {
+  renderer.domElement.requestPointerLock();
+});
+document.addEventListener('pointerlockchange', () => {
+  pointerLocked = document.pointerLockElement === renderer.domElement;
+  blocker.style.display = pointerLocked ? 'none' : 'flex';
+  hud.style.display = pointerLocked ? 'block' : 'none';
+});
+document.addEventListener('mousemove', e => {
+  if (!pointerLocked) return;
+  player.yaw -= e.movementX * 0.0022;
+  player.pitch -= e.movementY * 0.0022;
+  player.pitch = Math.max(-Math.PI/2+0.05, Math.min(Math.PI/2-0.05, player.pitch));
+});
+
+// ---------- Rifts (portales) ----------
+const PORTAL_W = 1.0, PORTAL_H2 = 2.1; // half extents locales: x=+-0.55, y=+-1.05 aprox (definidos abajo)
+const PORTAL_HALF_X = 0.55, PORTAL_HALF_Y = 1.05;
+const FLIP_Y = new THREE.Matrix4().makeRotationY(Math.PI);
+
+function makePortalMesh(color) {
+  const geo = new THREE.PlaneGeometry(PORTAL_HALF_X*2, PORTAL_HALF_Y*2);
+  const mat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(geo, mat);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(PORTAL_HALF_X*0.98, PORTAL_HALF_X*1.12, 32),
+      new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+  ring.position.z = 0.01;
+  mesh.add(ring);
+  mesh.visible = false;
+  scene.add(mesh);
+  return mesh;
+}
+
+const portals = {
+  blue:   { mesh: makePortalMesh(0x2196ff), active:false, normal:new THREE.Vector3(), obj:new THREE.Object3D(), rt:null, cam:new THREE.PerspectiveCamera(75,1,0.03,200), prevSide:1, chamberIndex:-1 },
+  orange: { mesh: makePortalMesh(0xff7a1a), active:false, normal:new THREE.Vector3(), obj:new THREE.Object3D(), rt:null, cam:new THREE.PerspectiveCamera(75,1,0.03,200), prevSide:1, chamberIndex:-1 }
+};
+portals.blue.rt = new THREE.WebGLRenderTarget(1024,1024);
+portals.orange.rt = new THREE.WebGLRenderTarget(1024,1024);
+portals.blue.mesh.material.map = portals.orange.rt.texture; // se ve la textura del otro lado
+portals.orange.mesh.material.map = portals.blue.rt.texture;
+portals.blue.mesh.material.color.set(0xffffff);
+portals.orange.mesh.material.color.set(0xffffff);
+
+let lastEntityPortalCooldown = { blue:0, orange:0 };
+
+const raycaster = new THREE.Raycaster();
+function shootPortal(which) {
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  raycaster.set(camera.position, dir);
+  const hits = raycaster.intersectObjects(portalSurfaces, false);
+  if (!hits.length) return;
+  const hit = hits[0];
+  const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+  placePortal(which, hit.point, normal, hit.object);
+}
+
+function placePortal(which, point, normal, surfaceObj) {
+  const p = portals[which];
+  p.mesh.position.copy(point).add(normal.clone().multiplyScalar(0.02));
+  // orientar la placa del rift para que su +Z sea la normal de la superficie
+  const up = Math.abs(normal.y) > 0.9 ? new THREE.Vector3(0,0,1) : new THREE.Vector3(0,1,0);
+  const m = new THREE.Matrix4();
+  const zAxis = normal.clone();
+  const xAxis = new THREE.Vector3().crossVectors(up, zAxis).normalize();
+  const yAxis = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
+  m.makeBasis(xAxis, yAxis, zAxis);
+  p.mesh.quaternion.setFromRotationMatrix(m);
+  p.mesh.visible = true;
+  p.active = true;
+  p.normal.copy(normal);
+  p.obj.position.copy(p.mesh.position);
+  p.obj.quaternion.copy(p.mesh.quaternion);
+  p.obj.updateMatrixWorld(true);
+  p.prevSide = null; // recalcular en el próximo frame
+}
+
+function portalsLinked() { return portals.blue.active && portals.orange.active; }
+
+// transforma una matriz de mundo a través de un par de portales (entra por inPortal, sale por outPortal)
+function transformThroughPortal(worldMatrix, inPortal, outPortal) {
+  const inInv = new THREE.Matrix4().copy(inPortal.obj.matrixWorld).invert();
+  const result = worldMatrix.clone();
+  result.premultiply(inInv);
+  result.premultiply(FLIP_Y);
+  result.premultiply(outPortal.obj.matrixWorld);
+  return result;
+}
+
+function localSide(pos, portal) {
+  // devuelve la posición local del punto respecto al portal (para detectar cruce y límites)
+  const inv = new THREE.Matrix4().copy(portal.obj.matrixWorld).invert();
+  return pos.clone().applyMatrix4(inv);
+}
+
+// ---------- Cubos cargables ----------
+let cubes = []; // {mesh, vel, size, held}
+function makeCube(x,y,z, size=0.6) {
+  const m = box(size,size,size, matCube, x,y,z);
+  scene.add(m);
+  const c = { mesh:m, vel:new THREE.Vector3(0,0,0), size, held:false, prevSideBlue:null, prevSideOrange:null };
+  cubes.push(c);
+  return c;
+}
+let heldCube = null;
+
+function tryToggleCarry() {
+  if (heldCube) { dropCube(); return; }
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  for (const c of cubes) {
+    const toC = c.mesh.position.clone().sub(camera.position);
+    const dist = toC.length();
+    if (dist < 2.6 && toC.normalize().dot(dir) > 0.75) { heldCube = c; c.held = true; c.vel.set(0,0,0); document.getElementById('holdIndicator').style.opacity=1; return; }
+  }
+}
+function dropCube() {
+  if (!heldCube) return;
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  heldCube.vel.copy(dir).multiplyScalar(3.2);
+  heldCube.held = false;
+  heldCube = null;
+  document.getElementById('holdIndicator').style.opacity=0;
+}
+
+// ---------- Botones y puertas ----------
+let buttons = []; // {mesh, pad:Box3, door, pressed}
+let doors = [];   // {mesh, closedY/openOffset, open}
+
+function makeButton(x,y,z,w=1.4,d=1.4) {
+  const pad = box(w,0.08,d, matButtonOff, x,y,z);
+  scene.add(pad);
+  const b = { mesh:pad, box:new THREE.Box3(), pressed:false, door:null };
+  b.box.setFromCenterAndSize(new THREE.Vector3(x,y+0.3,z), new THREE.Vector3(w,0.8,d));
+  buttons.push(b);
+  return b;
+}
+function makeDoor(x,y,z, w,h, openDir=new THREE.Vector3(0,3.2,0)) {
+  const m = box(w,h,0.25, matPanelDark, x,y,z);
+  scene.add(m);
+  const collIndex = colliders.length;
+  colliders.push(new THREE.Box3().setFromObject(m));
+  const d = { mesh:m, closedPos:m.position.clone(), openPos:m.position.clone().add(openDir), open:false, collIndex };
+  doors.push(d);
+  return d;
+}
+
+function updateButtonsAndDoors(dt) {
+  for (const b of buttons) {
+    let pressedNow = false;
+    const playerBox = new THREE.Box3().setFromCenterAndSize(player.pos.clone(), new THREE.Vector3(player.radius*2,player.height,player.radius*2));
+    if (playerBox.intersectsBox(b.box)) pressedNow = true;
+    for (const c of cubes) {
+      const cb = new THREE.Box3().setFromCenterAndSize(c.mesh.position, new THREE.Vector3(c.size,c.size,c.size));
+      if (cb.intersectsBox(b.box)) pressedNow = true;
+    }
+    if (pressedNow !== b.pressed) {
+      b.pressed = pressedNow;
+      b.mesh.material = pressedNow ? matButtonOn : matButtonOff;
+      if (b.door) b.door.open = pressedNow;
+    }
+  }
+  for (const d of doors) {
+    const target = d.open ? d.openPos : d.closedPos;
+    d.mesh.position.lerp(target, Math.min(1, dt*3));
+    colliders[d.collIndex] = d.open ? new THREE.Box3() : new THREE.Box3().setFromObject(d.mesh);
+  }
+}
+
+// ---------- Peligro: pistón triturador con temporización ----------
+let crushers = []; // {mesh, axis, min,max, speed, collIndex}
+function makeCrusher(x,y,z, w,h,depth, travel, speed) {
+  const m = box(w,h,depth, matHazard, x,y,z);
+  scene.add(m);
+  const idx = colliders.length;
+  colliders.push(new THREE.Box3().setFromObject(m));
+  crushers.push({ mesh:m, baseY:y, travel, speed, idx, t: Math.random()*10 });
+  return m;
+}
+function updateCrushers(dt) {
+  for (const c of crushers) {
+    c.t += dt;
+    const off = (Math.sin(c.t*c.speed)*0.5+0.5) * c.travel;
+    c.mesh.position.y = c.baseY + off;
+    colliders[c.idx] = new THREE.Box3().setFromObject(c.mesh);
+    // si aplasta al jugador
+    const playerBox = new THREE.Box3().setFromCenterAndSize(player.pos.clone(), new THREE.Vector3(player.radius*1.6,player.height*0.9,player.radius*1.6));
+    if (playerBox.intersectsBox(colliders[c.idx]) && off > c.travel*0.55) {
+      respawnToChamberStart();
+    }
+  }
+}
+
+// ---------- Pantallas ECHO (mensajes de la IA) ----------
+const echoBox = document.getElementById('echoBox');
+const echoText = document.getElementById('echoText');
+let echoTimer = null;
+function saySpeech(text, duration=6000) {
+  echoText.textContent = text;
+  echoBox.style.opacity = 1;
+  clearTimeout(echoTimer);
+  echoTimer = setTimeout(()=> echoBox.style.opacity = 0, duration);
+}
+function centerFlash(text, duration=1600) {
+  const el = document.getElementById('centerMsg');
+  el.textContent = text;
+  el.style.opacity = 1;
+  setTimeout(()=> el.style.opacity = 0, duration);
+}
+
+// ============================================================
+//   DEFINICIÓN DE CÁMARAS DE PRUEBA
+//   Corredor lineal a lo largo del eje +Z. Cada cámara ocupa un
+//   tramo [zStart,zEnd]; su puerta de salida (controlada por un
+//   botón interno) es también la entrada física de la siguiente,
+//   de modo que el colisionador de la puerta cerrada bloquea el
+//   paso realmente — no hace falta lógica extra de progreso.
+// ============================================================
+const W = 11;           // ancho constante del corredor/cámaras
+let zCursor = 0;
+let chambers = [];
+let currentChamber = 0;
+let platforms = [];     // {minX,maxX,minZ,maxZ,y} plataformas elevadas (además del suelo base y=0)
+
+function nextChamberSpan(l) {
+  const zStart = zCursor, zEnd = zStart + l;
+  zCursor = zEnd;
+  return { zStart, zEnd, zMid:(zStart+zEnd)/2, l };
+}
+
+function buildShell(span, h, opts={}) {
+  addFloor(W, span.l, 0, -0.15, span.zMid, matFloor, opts.floorPortalable !== false);
+  addWall(W, 0.3, span.l, 0, h, span.zMid, matPanelDark, opts.ceilPortalable === true);
+  addWall(0.3, h, span.l, -W/2, h/2, span.zMid, matPanel, opts.sidesPortalable !== false);
+  addWall(0.3, h, span.l,  W/2, h/2, span.zMid, matPanel, opts.sidesPortalable !== false);
+}
+function buildEntranceCap(span, h) {
+  addWall(W, h, 0.3, 0, h/2, span.zStart, matPanel, false);
+}
+function buildExitDoor(span, h, doorW=3.2, doorH=3.4) {
+  const sideW = (W - doorW)/2;
+  addWall(sideW, h, 0.3, -(doorW/2+sideW/2), h/2, span.zEnd, matPanel, false);
+  addWall(sideW, h, 0.3,  (doorW/2+sideW/2), h/2, span.zEnd, matPanel, false);
+  addWall(doorW, Math.max(0.3,h-doorH), 0.3, 0, h-Math.max(0.3,h-doorH)/2, span.zEnd, matPanel, false);
+  return makeDoor(0, doorH/2, span.zEnd, doorW, doorH, new THREE.Vector3(0, doorH+0.6, 0));
+}
+
+// ---- Cámara 0: Orientación ----
+(function chamber0(){
+  const s = nextChamberSpan(12), h=5;
+  buildShell(s,h); buildEntranceCap(s,h);
+  const door = buildExitDoor(s,h);
+  door.open = true;
+  chambers[0] = { start:new THREE.Vector3(0,1.7,s.zStart+2), name:'CÁMARA 00 — ORIENTACIÓN', hint:'Camina hacia la salida iluminada.', zEnd:s.zEnd };
+})();
+
+// ---- Cámara 1: Primer Rift (cruzar un foso) ----
+(function chamber1(){
+  const s = nextChamberSpan(20), h=6;
+  buildShell(s,h);
+  pits.push({minX:-5.4, maxX:5.4, minZ:s.zMid-4, maxZ:s.zMid+4});
+  addWall(11,0.4,0.4, 0,0.05, s.zMid-4.2, matAccentOrange, false);
+  addWall(11,0.4,0.4, 0,0.05, s.zMid+4.2, matAccentOrange, false);
+  const btn = makeButton(0, 0.02, s.zEnd-2.5);
+  const door = buildExitDoor(s,h);
+  btn.door = door;
+  chambers[1] = { start:new THREE.Vector3(0,1.7,s.zStart+2), name:'CÁMARA 01 — DESPLAZAMIENTO BÁSICO', hint:'Dispara un rift al otro lado del foso y otro a tus pies para cruzar. Pisa el botón.', zEnd:s.zEnd };
+})();
+
+// ---- Cámara 2: Cubo + botón ----
+(function chamber2(){
+  const s = nextChamberSpan(16), h=5;
+  buildShell(s,h);
+  makeCube(-2, 1, s.zMid-2);
+  const btn = makeButton(2.5, 0.02, s.zEnd-3);
+  const door = buildExitDoor(s,h);
+  btn.door = door;
+  chambers[2] = { start:new THREE.Vector3(0,1.7,s.zStart+2), name:'CÁMARA 02 — CARGA MECÁNICA', hint:'Agarra el cubo (E) y llévalo sobre la placa para abrir la salida.', zEnd:s.zEnd };
+})();
+
+// ---- Cámara 3: Rift + Cubo a través del foso ----
+(function chamber3(){
+  const s = nextChamberSpan(22), h=6;
+  buildShell(s,h);
+  pits.push({minX:-5.4, maxX:5.4, minZ:s.zMid-4, maxZ:s.zMid+4});
+  addWall(11,0.4,0.4, 0,0.05, s.zMid-4.2, matAccentBlue, false);
+  addWall(11,0.4,0.4, 0,0.05, s.zMid+4.2, matAccentBlue, false);
+  makeCube(-3, 1, s.zStart+4);
+  const btn = makeButton(2, 0.02, s.zEnd-2.5, 1.6,1.6);
+  const door = buildExitDoor(s,h);
+  btn.door = door;
+  chambers[3] = { start:new THREE.Vector3(0,1.7,s.zStart+2), name:'CÁMARA 03 — TRANSFERENCIA', hint:'Envía el cubo a través de un rift para colocarlo en la placa del otro lado.', zEnd:s.zEnd };
+})();
+
+// ---- Cámara 4: Impulso vertical (plataforma sobre pedestal) ----
+(function chamber4(){
+  const s = nextChamberSpan(16), h=12;
+  buildShell(s,h);
+  const ledgeY = 7.2, px0=1.2, px1=5.3, pz0=s.zMid-2.2, pz1=s.zMid+2.2;
+  // pedestal sólido que sostiene la plataforma (bloquea el paso a nivel de suelo)
+  addWall(px1-px0, ledgeY, pz1-pz0, (px0+px1)/2, ledgeY/2, (pz0+pz1)/2, matPanelDark, false);
+  // superficie superior de la plataforma (portalable)
+  addFloor(px1-px0, pz1-pz0, (px0+px1)/2, ledgeY-0.15, (pz0+pz1)/2, matFloor, true);
+  platforms.push({minX:px0,maxX:px1,minZ:pz0,maxZ:pz1,y:ledgeY});
+  const btn = makeButton((px0+px1)/2, ledgeY+0.02, (pz0+pz1)/2, 1.6,1.6);
+  const door = buildExitDoor(s,h);
+  btn.door = door;
+  chambers[4] = { start:new THREE.Vector3(-2.5,1.7,s.zStart+2), name:'CÁMARA 04 — IMPULSO VERTICAL', hint:'Coloca un rift en el suelo y otro en la pared alta: cae y sal disparado hacia la plataforma para pulsar el botón.', zEnd:s.zEnd };
+})();
+
+// ---- Cámara 5: Pistón triturador con timing ----
+(function chamber5(){
+  const s = nextChamberSpan(18), h=5;
+  buildShell(s,h);
+  makeCrusher(0, 2.4, s.zMid, 7.5,3,1.6, 2.1, 0.9);
+  const door = buildExitDoor(s,h);
+  door.open = true; // sin botón: el reto es el timing o esquivar con un rift lateral
+  chambers[5] = { start:new THREE.Vector3(0,1.7,s.zStart+2), name:'CÁMARA 05 — SINCRONIZACIÓN', hint:'Cronometra tu paso bajo el pistón, o crea un rift para esquivarlo por el lateral.', zEnd:s.zEnd };
+})();
+
+// ---- Cámara 6: Prueba final combinada (CORREGIDA Y SIN BUGS) ----
+(function chamber6(){
+  const s = nextChamberSpan(26), h = 7;
+  buildShell(s, h);
+
+  // 1. FOSO TOTAL: Ocupa todo el ancho (X: -5.4 a 5.4). IMPOSIBLE cruzar caminando
+  pits.push({ minX: -5.4, maxX: 5.4, minZ: s.zMid - 3, maxZ: s.zMid + 3 });
+
+  // 2. PARED ESTRATÉGICA ALTA (En X=0, totalmente centrada para no romper la física)
+  // Es portalable para que puedas colocar un portal arriba e impulsarte con inercia
+  addWall(3, 5, 0.4, 0, 2.5, s.zMid - 3.2, matAccentOrange, true);
+
+  // 3. CUBO (Aparece en X=2, Y=1 sobre suelo firme en la zona de inicio, sin traspasar paredes)
+  makeCube(2, 1, s.zStart + 4);
+
+  // 4. TRITURADOR DE OBSTÁCULO AL OTRO LADO
+  makeCrusher(2.5, 2.8, s.zEnd - 6, 4.6, 3, 1.4, 1.9, 0.7);
+
+  // 5. BOTÓN Y PUERTA FINAL
+  const btn = makeButton(-2.5, 0.02, s.zEnd - 3, 1.6, 1.6);
+  const door = buildExitDoor(s, h, 4, 3.8);
+  btn.door = door;
+
+  chambers[6] = { 
+    start: new THREE.Vector3(0, 1.7, s.zStart + 2), 
+    name: 'CÁMARA 06 — PRUEBA FINAL', 
+    hint: 'El foso corta toda la sala. Usa la pared central para impulsarte con inercia, lleva el cubo al otro lado y activa el botón.', 
+    zEnd: s.zEnd 
+  };
+})();
+
+// posición inicial
+player.pos.copy(chambers[0].start);
+
+// ---------- HUD de cámara / progreso ----------
+const chamberLabelEl = document.getElementById('chamberLabel');
+const hintLabelEl = document.getElementById('hintLabel');
+function enterChamber(i) {
+  currentChamber = i;
+  chamberLabelEl.innerHTML = chambers[i].name;
+  hintLabelEl.textContent = chambers[i].hint;
+  const lines = [
+    'Sujeto en cámara nueva. Procedan, si son capaces.',
+    'La cautela no forma parte de este protocolo. Continúen.',
+    'Cada cámara ha sido probada. Ustedes, en cambio, aún no.',
+    'Registrando progreso. No es que me importe.',
+    'Notarán que la salida está cerrada. Eso es intencional.',
+    'Si caen, reaparecen. Vectra Dynamics no asume responsabilidad emocional.',
+    'Última cámara. Intenten no decepcionar al informe final.'
+  ];
+  saySpeech(lines[i] || 'Continúe con la prueba.', 5200);
+}
+enterChamber(0);
+
+function respawnToChamberStart() {
+  player.pos.copy(chambers[currentChamber].start);
+  player.vel.set(0,0,0);
+  centerFlash('REINICIANDO PRUEBA');
+}
+
+// ---------- Bucle de física / movimiento ----------
+const GRAVITY = -18;
+const MOVE_SPEED = 5.2;
+const JUMP_SPEED = 6.4;
+
+function resolveHorizontal(pos, radius) {
+  for (const b of colliders) {
+    if (b.isEmpty()) continue;
+    const closestX = Math.max(b.min.x, Math.min(pos.x, b.max.x));
+    const closestZ = Math.max(b.min.z, Math.min(pos.z, b.max.z));
+    const dx = pos.x - closestX, dz = pos.z - closestZ;
+    const distSq = dx*dx + dz*dz;
+    // solo colisiona si además se solapa en altura
+    if (pos.y+player.height*0.9 < b.min.y || pos.y-0.1 > b.max.y) continue;
+    if (distSq < radius*radius && distSq > 1e-6) {
+      const dist = Math.sqrt(distSq);
+      const push = (radius - dist);
+      pos.x += (dx/dist) * push;
+      pos.z += (dz/dist) * push;
+    } else if (distSq <= 1e-6) {
+      pos.x += radius; // caso degenerado, empuja en X
+    }
+  }
+}
+
+function floorHeightAt(x,z) {
+  for (const p of pits) {
+    if (x > p.minX && x < p.maxX && z > p.minZ && z < p.maxZ) return null; // sin suelo
+  }
+  for (const pl of platforms) {
+    if (x > pl.minX && x < pl.maxX && z > pl.minZ && z < pl.maxZ) return pl.y;
+  }
+  return 0;
+}
+
+let clock = new THREE.Clock();
+let winShown = false;
+
+function updatePlayer(dt) {
+  const forward = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw));
+  const right = new THREE.Vector3(-Math.cos(player.yaw), 0, Math.sin(player.yaw));
+
+  let move = new THREE.Vector3();
+
+  // W y S ajustados; A y D se quedan como ya estaban bien
+  if (keys['KeyW']) move.sub(forward); // W -> Adelante
+  if (keys['KeyS']) move.add(forward); // S -> Atrás
+  if (keys['KeyD']) move.sub(right);   // D -> Derecha
+  if (keys['KeyA']) move.add(right);   // A -> Izquierda
+
+  if (move.lengthSq() > 0) move.normalize().multiplyScalar(MOVE_SPEED * dt);
+
+  player.pos.x += move.x;
+  player.pos.z += move.z;
+  resolveHorizontal(player.pos, player.radius);
+
+  // Gravedad / suelo
+  const fh = floorHeightAt(player.pos.x, player.pos.z);
+  player.vel.y += GRAVITY * dt;
+  player.pos.y += player.vel.y * dt;
+
+  if (fh !== null && player.pos.y <= fh + 1.7) {
+    player.pos.y = fh + 1.7;
+    player.vel.y = 0;
+    player.onGround = true;
+    if (keys['Space']) { 
+      player.vel.y = JUMP_SPEED; 
+      player.onGround = false; 
+    }
+  } else {
+    player.onGround = false;
+  }
+
+  if (player.pos.y < -25) respawnToChamberStart();
+
+  camera.position.copy(player.pos);
+  camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+}
+
+function updateHeldCube() {
+  if (!heldCube) return;
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  const targetPos = camera.position.clone().add(dir.multiplyScalar(1.6)).add(new THREE.Vector3(0,-0.15,0));
+  heldCube.mesh.position.lerp(targetPos, 0.4);
+  heldCube.vel.set(0,0,0);
+}
+
+function updateFreeCubes(dt) {
+  for (const c of cubes) {
+    if (c.held) continue;
+    c.vel.y += GRAVITY*dt;
+    c.mesh.position.addScaledVector(c.vel, dt);
+    resolveHorizontal(c.mesh.position, c.size*0.5);
+    const fh = floorHeightAt(c.mesh.position.x, c.mesh.position.z);
+    if (fh !== null && c.mesh.position.y <= fh+c.size/2) {
+      c.mesh.position.y = fh+c.size/2;
+      c.vel.y = 0; c.vel.x*=0.8; c.vel.z*=0.8;
+    }
+    if (c.mesh.position.y < -25) { c.mesh.position.set(chambers[currentChamber].start.x, 2, chambers[currentChamber].start.z); c.vel.set(0,0,0); }
+  }
+}
+
+// ---------- Teletransporte a través de rifts ----------
+function tryTeleportEntity(entity, isPlayer) {
+  if (!portalsLinked()) return;
+  const pairs = [ [portals.blue, portals.orange], [portals.orange, portals.blue] ];
+  for (const [inP, outP] of pairs) {
+    const pos = isPlayer ? entity.pos : entity.mesh.position;
+    const local = localSide(pos, inP);
+    const key = isPlayer ? 'player' : entity;
+    const prevKey = (inP===portals.blue) ? 'prevSideBlue' : 'prevSideOrange';
+    const store = isPlayer ? inP : entity;
+    const prevField = isPlayer ? 'prevPlayerSide' : prevKey;
+    const prevSide = isPlayer ? inP.prevPlayerSide : entity[prevKey];
+    const withinBounds = Math.abs(local.x) < PORTAL_HALF_X && Math.abs(local.y) < PORTAL_HALF_Y && Math.abs(local.z) < 0.9;
+    const side = local.z > 0 ? 1 : -1;
+    if (prevSide !== undefined && prevSide !== null && prevSide !== side && withinBounds && local.z*prevSide < 0) {
+      // cruzó el plano dentro de los límites -> teletransportar
+      const worldM = new THREE.Matrix4();
+      const vel = isPlayer ? player.vel.clone() : entity.vel.clone();
+      const speed = vel.length();
+      const dirW = speed>0.01 ? vel.clone().normalize() : new THREE.Vector3(0,0,-1);
+
+      worldM.compose(pos.clone(), new THREE.Quaternion(), new THREE.Vector3(1,1,1));
+      const newM = transformThroughPortal(worldM, inP, outP);
+      const newPos = new THREE.Vector3().setFromMatrixPosition(newM);
+
+      // transformar dirección de velocidad (solo rotación)
+      const rotM = new THREE.Matrix4().extractRotation(inP.obj.matrixWorld).invert();
+      const dirLocal = dirW.clone().transformDirection(rotM);
+      dirLocal.applyMatrix4(FLIP_Y);
+      const rotOut = new THREE.Matrix4().extractRotation(outP.obj.matrixWorld);
+      const dirOut = dirLocal.clone().transformDirection(rotOut);
+
+      const exitNormal = outP.normal.clone();
+      const pushOut = exitNormal.clone().multiplyScalar(0.6);
+      const finalPos = newPos.add(pushOut);
+
+      if (isPlayer) {
+        player.pos.copy(finalPos);
+        player.vel.copy(dirOut.multiplyScalar(Math.max(speed,3)));
+        // reorientar la vista hacia la dirección de salida aproximada
+        player.yaw = Math.atan2(dirOut.x, dirOut.z);
+      } else {
+        entity.mesh.position.copy(finalPos);
+        entity.vel.copy(dirOut.multiplyScalar(Math.max(speed,2)));
+      }
+      centerFlash('◈', 300);
+      if (isPlayer) inP.prevPlayerSide = side; else entity[prevKey] = side;
+      return;
+    }
+    if (isPlayer) inP.prevPlayerSide = side; else entity[prevKey] = side;
+  }
+}
+
+// ---------- Render de vista "a través" del portal ----------
+function updatePortalCameras() {
+  if (!portalsLinked()) return;
+  const camMatrix = new THREE.Matrix4().compose(camera.position, camera.quaternion, new THREE.Vector3(1,1,1));
+
+  function setupVirtualCam(inP, outP, cam) {
+    const m = transformThroughPortal(camMatrix, inP, outP);
+    const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
+    m.decompose(pos, quat, scl);
+    cam.position.copy(pos);
+    cam.quaternion.copy(quat);
+    cam.near = 0.03; cam.far = 200;
+    cam.aspect = 1;
+    cam.updateProjectionMatrix();
+  }
+
+  setupVirtualCam(portals.blue, portals.orange, portals.orange.cam);
+  setupVirtualCam(portals.orange, portals.blue, portals.blue.cam);
+
+  portals.blue.mesh.visible = false; portals.orange.mesh.visible = false;
+  renderer.setRenderTarget(portals.orange.rt);
+  renderer.render(scene, portals.orange.cam);
+  renderer.setRenderTarget(portals.blue.rt);
+  renderer.render(scene, portals.blue.cam);
+  renderer.setRenderTarget(null);
+  portals.blue.mesh.visible = true; portals.orange.mesh.visible = true;
+}
+
+// ---------- Progresión entre cámaras ----------
+function checkChamberProgress() {
+  const ci = currentChamber;
+  if (chambers[ci] && player.pos.z > chambers[ci].zEnd + 0.5) {
+    if (chambers[ci+1]) {
+      currentChamber = ci+1;
+      enterChamber(currentChamber);
+    } else if (!winShown && player.pos.z > chambers[ci].zEnd + 5) {
+      showWin();
+    }
+  }
+}
+
+function showWin() {
+  winShown = true;
+  document.exitPointerLock();
+  document.getElementById('winScreen').style.display = 'flex';
+  document.getElementById('winText').textContent = 'Todas las cámaras de prueba han sido resueltas. El núcleo ECHO registra su expediente como "sorprendentemente aceptable". Vectra Dynamics le agradece su cooperación, sea esta voluntaria o no.';
+  document.getElementById('winStat').textContent = 'CÁMARAS COMPLETADAS: ' + chambers.length + ' / ' + chambers.length;
+}
+
+// ---------- Ammo HUD (siempre disponible en este prototipo) ----------
+
+// ---------- Input de disparo ----------
+window.addEventListener('mousedown', e => {
+  if (!pointerLocked) return;
+  if (e.button === 0) shootPortal('blue');
+  if (e.button === 2) shootPortal('orange');
+});
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- Iluminación de acento por cámara ----------
+chambers.forEach((c,i) => {
+  const zMid = (c.start.z + c.zEnd) / 2;
+  const l1 = new THREE.PointLight(0xbcd8ff, 1.0, 26);
+  l1.position.set(0, 5, zMid);
+  scene.add(l1);
+  const l2 = new THREE.PointLight(0xff8c1a, 0.4, 14);
+  l2.position.set(0, 1, c.start.z);
+  scene.add(l2);
+});
+
+// ---------- Bucle principal ----------
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (pointerLocked) {
+    updatePlayer(dt);
+    updateHeldCube();
+    updateFreeCubes(dt);
+    updateButtonsAndDoors(dt);
+    updateCrushers(dt);
+    tryTeleportEntity(player, true);
+    for (const c of cubes) if (!c.held) tryTeleportEntity(c, false);
+    checkChamberProgress();
+  }
+  if (portalsLinked()) updatePortalCameras();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
